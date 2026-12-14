@@ -112,6 +112,8 @@ export const App: React.FC = () => {
   };
 
   const handleDeleteGoal = (id: string) => {
+    const goalAnalytics = goalAnalyticsList.find((item) => item.goal.id === id);
+    if (goalAnalytics?.status === 'achieved') return;
     setGoals((prev) => prev.filter((g) => g.id !== id));
   };
 
@@ -259,6 +261,9 @@ export const App: React.FC = () => {
         {activeTab === 'goals' && (
           <GoalsSection
             goalAnalyticsList={goalAnalyticsList}
+            dayMap={dayMap}
+            currentDay={currentChallengeDay}
+            startDateIST={settings.startDateIST}
             onOpenCreateModal={() => setIsGoalModalOpen(true)}
             onDeleteGoal={handleDeleteGoal}
           />

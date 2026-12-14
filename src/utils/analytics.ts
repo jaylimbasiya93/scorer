@@ -1,5 +1,14 @@
-import { AppSettings, DayData, DayPrediction, Goal, GoalPacingAnalytics, PointEntry } from '../types';
-import { getDateForDayNumber } from './istDate';
+import {
+  AppSettings,
+  DayData,
+  DayPrediction,
+  Goal,
+  GoalCategorySlice,
+  GoalDayChartPoint,
+  GoalPacingAnalytics,
+  PointEntry
+} from '../types';
+import { formatFriendlyDate, formatShortDate, getDateForDayNumber } from './istDate';
 
 /**
  * Groups raw point entries into day records (Day 1 to totalDays)
@@ -152,7 +161,9 @@ export function computeGoalAnalytics(
   }
 
   const pointsRemaining = Math.max(0, targetPoints - totalPointsEarned);
-  const percentComplete = Math.min(100, Math.round((totalPointsEarned / targetPoints) * 100));
+  const rawPercent = targetPoints > 0 ? Math.round((totalPointsEarned / targetPoints) * 100) : 0;
+  const percentComplete =
+    totalPointsEarned >= targetPoints ? 100 : Math.min(99, Math.max(0, rawPercent));
 
   // Days elapsed in this goal's timeframe
   let daysElapsed = 0;
@@ -219,6 +230,107 @@ export function computeGoalAnalytics(
     paceDifference,
     statusMessage
   };
+}
+
+/**
+ * Builds day-by-day graphical series for a specific goal window (startDay..endDay)
+ */
+export function buildGoalDailySeries(
+  goal: Goal,
+  dayMap: Map<number, DayData>,
+  currentDay: number,
+  startDateIST: string,
+  currentDailyPace: number
+): GoalDayChartPoint[] {
+  const daysTotal = Math.max(1, goal.endDay - goal.startDay + 1);
+  const targetDailyPace = Math.round(goal.targetPoints / daysTotal);
+
+  let maxLoggedDayInGoal = goal.startDay - 1;
+  for (let d = goal.startDay; d <= goal.endDay; d++) {
+    const day = dayMap.get(d);
+    if (day && day.totalPoints > 0) {
+      maxLoggedDayInGoal = d;
+    }
+  }
+
+  const effectiveCutoff = Math.min(goal.endDay, Math.max(currentDay, maxLoggedDayInGoal));
+  const series: GoalDayChartPoint[] = [];
+
+  let runningActual = 0;
+  let runningProjected = 0;
+
+  for (let d = goal.startDay; d <= goal.endDay; d++) {
+    const dayData = dayMap.get(d);
+    const dailyPoints = dayData ? dayData.totalPoints : 0;
+    const dateIST = dayData?.dateIST || getDateForDayNumber(startDateIST, d);
+    const idealCumulative = Math.round(((d - goal.startDay + 1) / daysTotal) * goal.targetPoints);
+    const isPastOrToday = d <= effectiveCutoff;
+
+    let actualCumulative: number | null = null;
+    let projectedCumulative: number | null = null;
+
+    if (isPastOrToday) {
+      runningActual += dailyPoints;
+      actualCumulative = runningActual;
+      runningProjected = runningActual;
+      if (d === effectiveCutoff && d < goal.endDay && currentDailyPace > 0) {
+        projectedCumulative = runningActual;
+      }
+    } else if (currentDailyPace > 0) {
+      runningProjected += currentDailyPace;
+      projectedCumulative = Math.round(runningProjected);
+    }
+
+    series.push({
+      dayNumber: d,
+      label: `D${d}`,
+      dateIST,
+      friendlyDate: formatFriendlyDate(dateIST),
+      shortDate: formatShortDate(dateIST),
+      dailyPoints,
+      actualCumulative,
+      idealCumulative,
+      projectedCumulative,
+      targetDailyPace,
+      isPastOrToday,
+      isToday: d === currentDay
+    });
+  }
+
+  return series;
+}
+
+/**
+ * Computes category breakdown for entries inside a goal's day range
+ */
+export function buildGoalCategoryBreakdown(
+  goal: Goal,
+  dayMap: Map<number, DayData>
+): GoalCategorySlice[] {
+  const map = new Map<string, { points: number; count: number }>();
+  let total = 0;
+
+  for (let d = goal.startDay; d <= goal.endDay; d++) {
+    const day = dayMap.get(d);
+    if (!day) continue;
+    day.entries.forEach((entry) => {
+      total += entry.points;
+      const existing = map.get(entry.category) || { points: 0, count: 0 };
+      map.set(entry.category, {
+        points: existing.points + entry.points,
+        count: existing.count + 1
+      });
+    });
+  }
+
+  return Array.from(map.entries())
+    .map(([name, info]) => ({
+      name,
+      points: info.points,
+      count: info.count,
+      percent: total > 0 ? Math.round((info.points / total) * 100) : 0
+    }))
+    .sort((a, b) => b.points - a.points);
 }
 
 /**

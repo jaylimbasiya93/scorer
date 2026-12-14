@@ -99,6 +99,19 @@ export function formatFriendlyDate(dateStr: string): string {
 }
 
 /**
+ * Convert YYYY-MM-DD to compact date string: "Nov 22"
+ */
+export function formatShortDate(dateStr: string): string {
+  if (!dateStr) return '';
+  const [year, month, day] = dateStr.split('-').map(Number);
+  const d = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric'
+  }).format(d);
+}
+
+/**
  * Calculate challenge day (1-indexed) based on startDateIST and targetDateIST.
  * Clamped between 1 and 121 (or totalDays).
  */

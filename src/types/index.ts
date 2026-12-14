@@ -43,6 +43,28 @@ export interface GoalPacingAnalytics {
   statusMessage: string;
 }
 
+export interface GoalDayChartPoint {
+  dayNumber: number;
+  label: string;
+  dateIST: string;
+  friendlyDate: string;
+  shortDate: string;
+  dailyPoints: number;
+  actualCumulative: number | null;
+  idealCumulative: number;
+  projectedCumulative: number | null;
+  targetDailyPace: number;
+  isPastOrToday: boolean;
+  isToday: boolean;
+}
+
+export interface GoalCategorySlice {
+  name: string;
+  points: number;
+  percent: number;
+  count: number;
+}
+
 export interface DayPrediction {
   dayNumber: number;
   dateIST: string;
